@@ -1751,6 +1751,7 @@ function qsToast(t){
 }
 function qsSafety(d){
   if(!d || !d.link) return 'link lost';
+  if(Number(d.age) > 1000) return 'drone telemetry old';
   if(Date.now() - lastPacketTime > 1500) return 'telemetry lost';
   if(!(Number(d.ch && d.ch[9]) > 1500)) return 'not armed';
   if(!/LOIT|POS/i.test(String(d.mode||''))) return 'mode must be Loiter or PosHold';
@@ -1773,7 +1774,7 @@ function qsValidate(k, p, d){
 function qsStart(){
   if(qs.on || !qs.sel || (typeof ms !== 'undefined' && ms.on)) return;
   const k = qs.sel, p = qsReadForm(k), d = lastD;
-  let bad = qsSafety(d); if(!bad) bad = qsValidate(k, p, d);
+  let bad = qsSafety(d); if(!bad) bad = qsValidate(k, p, d); if(!bad) bad = qsFcCheck(k, p, d);
   if(bad){ qsMsg(bad, false); speak('Quick shot not possible. ' + bad, true); return; }
   qs = {on:true, phase: k === 'rocket' ? 'confirm' : 'count', shot:k, sel:k, p:p, t0:Date.now(), last:Date.now(), busy:false, prog:0, sub:'', spoke:0, dir:p.cw ? -1 : 1};
   qsFilt = [0,0,0,0]; qsPrev = [0,0,0,0];
@@ -1783,12 +1784,48 @@ function qsStart(){
   clearInterval(qsTimer); qsTimer = setInterval(qsTick, 100);
   qsLabel();
 }
+// ================= QuickShot is flown by quickshot.lua on the FC; the app only sends the request =================
+const QS_CODE = {dronie:1, rocket:2, circle:3, helix:4, boomerang:5};
+const QS_MAXV = 8, QS_MAXVZ = 2;           // same limits as the script
+function qsFcCheck(k, p, d){
+  if(Number(d.qs) !== 1) return 'TX firmware is old (no QuickShot support)';
+  const thr = Number(d.ch && d.ch[2]) || 0;
+  if(thr < 1400 || thr > 1600) return 'centre the throttle stick';
+  const a0 = Number(d.alt) || 0;
+  if(a0 < 2 || ((k === 'circle') && p.Hs < 2) || (k === 'helix' && Math.min(p.H0, p.H1) < 2)) return 'height must be 2 m or more';
+  return '';
+}
+function qsHex(n){ return Math.max(0, Math.min(200, Math.round(n || 0))).toString(16).padStart(2, '0').toUpperCase(); }
+function qsPacket(run){
+  const k = qs.shot, p = qs.p;
+  const R = {dronie:p.D, rocket:0, circle:p.R, helix:p.R0, boomerang:p.L}[k];
+  const R2 = k === 'helix' ? p.R1 : 0;
+  const H = k === 'circle' ? p.Hs : k === 'helix' ? p.H0 : p.H;
+  const H2 = k === 'helix' ? p.H1 : 0;
+  const v = k === 'rocket' ? p.vz : p.v;
+  return (run ? QS_CODE[k] : 0) + [R, R2, H, H2, v * 10, (p.laps || 0) * 4, p.cw ? 1 : 0].map(qsHex).join('');
+}
+function qsCmd(hex){
+  if(currentMode === 'wifi'){
+    const ip = document.getElementById('espIp').value.trim() || '192.168.4.1';
+    try{ fetch('http://'+ip+'/q?k='+hex, {cache:'no-store'}).catch(()=>{}); }catch(e){}
+  } else if(currentMode === 'usb') sendSerial('Q:'+hex);
+  else if(currentMode === 'ble') sendBLE('Q:'+hex);
+}
+function qsEstimate(){                      // seconds the shot should take
+  const p = qs.p, k = qs.shot, v = Math.max(0.3, Math.min(p.v || QS_MAXV, QS_MAXV));
+  if(k === 'rocket') return p.H / Math.max(0.3, Math.min(p.vz, QS_MAXVZ));
+  if(k === 'dronie') return Math.max(Math.hypot(p.D, p.H) / v, p.H / QS_MAXVZ);
+  if(k === 'boomerang'){ const a = p.L / 2, b = a / 2; return Math.PI * (3*(a+b) - Math.sqrt((3*a+b)*(a+3*b))) / v; }
+  const R = k === 'circle' ? p.R : (p.R0 + p.R1) / 2, H0 = k === 'circle' ? p.Hs : p.H0;
+  return 2 * Math.PI * R * p.laps / v + Math.abs(H0 - (qs.a0 || 0)) / 1.5;
+}
 // ---- time and distance still to fly (shown on both sides of the STOP button) ----
 function qsRemain(){
-  const p = qs.p, sh = qs.shot, s = Math.min(1, Math.max(0, qs.prog || 0)), vmax = Math.max(0.5, Math.min(p.v || fw.vm, fw.vm));
+  const p = qs.p, sh = qs.shot, s = Math.min(1, Math.max(0, qs.prog || 0)), vmax = Math.max(0.5, Math.min(p.v || QS_MAXV, QS_MAXV));
   let m = 0, t = 0;
   if(sh === 'dronie'){ m = Math.hypot(p.D, p.H) * (1 - s); t = Math.max(p.D / vmax, p.H / 1.5, 1) * (1 - s); }
-  else if(sh === 'rocket'){ m = p.H * (1 - s); t = m / Math.max(0.3, p.vz); }
+  else if(sh === 'rocket'){ m = p.H * (1 - s); t = m / Math.max(0.3, Math.min(p.vz, QS_MAXVZ)); }
   else if(sh === 'circle'){ m = 2 * Math.PI * p.R * p.laps * (1 - s); t = m / vmax; }
   else if(sh === 'helix'){
     const tot = 2 * Math.PI * p.laps, b = (p.R1 - p.R0) / tot, c = (p.H1 - p.H0) / tot, n = 40, h = (1 - s) / n;
@@ -1816,7 +1853,7 @@ function qsLabel(){
   let t = '';
   if(qs.phase === 'confirm') t = 'Rotate camera down';
   else if(qs.phase === 'count') t = 'Starting in ' + Math.max(1, Math.ceil(3 - (Date.now() - qs.t0) / 1000));
-  else if(qs.phase === 'run') t = QS_SHOTS[qs.shot].n + ' ' + Math.round(100 * Math.min(1, qs.prog || 0)) + '%' + (qs.sub === 'goto' ? ' (to start height)' : '');
+  else if(qs.phase === 'run') t = QS_SHOTS[qs.shot].n + ' ' + (qs.seenGuided ? Math.round(100 * Math.min(1, qs.prog || 0)) + '%' : '(starting...)');
   else if(qs.phase === 'brake') t = 'Stopping...';
   e.textContent = t;
   if(cf) cf.classList.toggle('on', qs.on && qs.phase === 'confirm');
@@ -1825,7 +1862,7 @@ function qsConfirm(){ if(qs.on && qs.phase === 'confirm'){ qs.phase = 'count'; q
 function qsStopBtn(){ if(qs.on) qsAbort('stopped by pilot'); }
 function qsAbort(reason, done){
   if(!qs.on || qs.phase === 'brake') return;
-  qs.phase = 'brake'; qs.tb = Date.now();
+  qs.phase = 'brake'; qs.tb = Date.now(); if(done) qs.prog = 1;
   const t = done ? 'Quick shot complete' : 'Quick shot stopped. ' + reason;
   speak(t, true); qsToast(t);
   qsLabel();
@@ -1834,74 +1871,6 @@ function qsEnd(){
   clearInterval(qsTimer); qsTimer = null;
   qs.on = false; qs.phase = '';
   document.getElementById('qsStop').classList.remove('on'); document.getElementById('qsConfirm').classList.remove('on'); document.getElementById('qsTime').classList.remove('on'); document.getElementById('qsDist').classList.remove('on');
-}
-function qsEN(d){ const r = brgDist(qs.slat, qs.slon, Number(d.lat), Number(d.lon)), b = r.b * Math.PI/180; return [r.m * Math.sin(b), r.m * Math.cos(b)]; }
-const qsWrap = a => ((a + 180) % 360 + 360) % 360 - 180;
-function qsInitRun(d){
-  qs.slat = Number(d.lat); qs.slon = Number(d.lon); qs.h0 = Number(d.hdg) || 0; qs.a0 = Number(d.alt) || 0;
-  const hr = qs.h0 * Math.PI/180; qs.f0 = [Math.sin(hr), Math.cos(hr)]; qs.r0 = [Math.cos(hr), -Math.sin(hr)];
-  qs.t1 = Date.now(); qs.te = 0; qs.dth = 0; qs.th = 0; qs.tend = 0;
-  const p = qs.p;
-  if(qs.shot === 'circle' || qs.shot === 'helix'){
-    const R0 = qs.shot === 'circle' ? p.R : p.R0, H0 = qs.shot === 'circle' ? p.Hs : p.H0;
-    qs.C = [qs.f0[0]*R0, qs.f0[1]*R0]; qs.phi0 = Math.atan2(-qs.C[1], -qs.C[0]);
-    qs.sub = Math.abs(H0 - qs.a0) > 0.8 ? 'goto' : 'orbit';
-  } else qs.sub = '';
-}
-function qsRef(P, alt, dt, t){
-  const p = qs.p, sh = qs.shot, vmax = Math.max(0.5, Math.min(p.v || fw.vm, fw.vm));
-  const o = {p:[0,0], v:[0,0], alt:qs.a0, face:null, done:false, prog:0, fail:''};
-  if(sh === 'dronie'){
-    const T = Math.max(p.D / vmax, p.H / 1.5, 1), s = Math.min(1, t / T);
-    o.p = [-qs.f0[0]*p.D*s, -qs.f0[1]*p.D*s];
-    if(s < 1) o.v = [-qs.f0[0]*p.D/T, -qs.f0[1]*p.D/T];
-    o.alt = qs.a0 + p.H*s; o.prog = s;
-    o.done = (t >= T + 1.5 && Math.abs(alt - o.alt) < 1.5 && Math.hypot(o.p[0]-P[0], o.p[1]-P[1]) < 3) || t > T + 15;
-  } else if(sh === 'rocket'){
-    const up = Math.min(p.H, p.vz * t);
-    o.alt = qs.a0 + up; o.prog = up / p.H;
-    o.done = (up >= p.H && Math.abs(alt - (qs.a0 + p.H)) < 1) || t > p.H / p.vz + 10;
-  } else if(sh === 'circle' || sh === 'helix'){
-    const H0 = sh === 'circle' ? p.Hs : p.H0, H1 = sh === 'circle' ? p.Hs : p.H1;
-    const R0 = sh === 'circle' ? p.R : p.R0, R1 = sh === 'circle' ? p.R : p.R1;
-    if(qs.sub === 'goto'){
-      const sg = Math.sign(H0 - qs.a0) || 1, ramp = qs.a0 + sg * Math.min(Math.abs(H0 - qs.a0), 1.5 * t);
-      o.alt = ramp; o.face = qs.C;
-      if(Math.abs(ramp - H0) < 0.01 && Math.abs(alt - H0) < 0.8){ qs.sub = 'orbit'; qs.te = 0; qs.dth = 0; }
-      else if(t > 45) o.fail = 'could not reach start height';
-    } else {
-      qs.te += dt;
-      const k = Math.min(1, qs.te / 2), tot = 2 * Math.PI * p.laps;
-      const sp0 = Math.min(1, qs.dth / tot), R = R0 + (R1 - R0) * sp0, om = vmax / R * k;
-      qs.dth = Math.min(tot, qs.dth + om * dt);
-      const sp = qs.dth / tot, Rn = R0 + (R1 - R0) * sp, th = qs.phi0 + qs.dir * qs.dth, c = Math.cos(th), s = Math.sin(th);
-      o.p = [qs.C[0] + Rn*c, qs.C[1] + Rn*s];
-      const tang = Rn * om * qs.dir, rad = (R1 - R0) / tot * om;
-      o.v = [-tang*s + rad*c, tang*c + rad*s];
-      o.alt = H0 + (H1 - H0) * sp; o.face = qs.C; o.prog = sp;
-      if(qs.dth >= tot){ if(!qs.tend) qs.tend = Date.now(); o.v = [0,0]; o.done = Date.now() - qs.tend > 1500; }
-    }
-  } else if(sh === 'boomerang'){
-    const a = p.L / 2, b = a / 2, dir = qs.dir;
-    qs.te += dt; const k = Math.min(1, qs.te / 2);
-    const th0 = qs.th, dP0 = [a*Math.sin(th0)*qs.f0[0] + dir*b*Math.cos(th0)*qs.r0[0], a*Math.sin(th0)*qs.f0[1] + dir*b*Math.cos(th0)*qs.r0[1]];
-    const g = Math.max(0.5, Math.hypot(dP0[0], dP0[1])), rate = vmax / g * k;
-    qs.th = Math.min(2 * Math.PI, qs.th + rate * dt);
-    const th = qs.th, ca = Math.cos(th), sa = Math.sin(th);
-    o.p = [a*qs.f0[0] - a*ca*qs.f0[0] + dir*b*sa*qs.r0[0], a*qs.f0[1] - a*ca*qs.f0[1] + dir*b*sa*qs.r0[1]];
-    o.v = [dP0[0]*rate, dP0[1]*rate];
-    o.alt = qs.a0 + p.H * Math.sin(th / 2); o.face = [a*qs.f0[0], a*qs.f0[1]]; o.prog = th / (2 * Math.PI);
-    if(th >= 2 * Math.PI){ if(!qs.tend) qs.tend = Date.now(); o.v = [0,0]; o.done = Date.now() - qs.tend > 1500; }
-  }
-  return o;
-}
-// Yaw stick (-1..1) needed to keep facing ref.face while flying the planned path (feed-forward, no telemetry delay).
-const QS_YAW_RATE = 202.5;   // must match PILOT_Y_RATE on the FC (deg/s at full stick)
-function qsYawFF(ref){
-  if(!ref.face) return 0;
-  const x = ref.face[0] - ref.p[0], y = ref.face[1] - ref.p[1];
-  const rate = (x*ref.v[1] - y*ref.v[0]) / Math.max(1, x*x + y*y) * 180/Math.PI;   // deg/s, + = clockwise
-  return rate / QS_YAW_RATE;
 }
 function qsSend(f){
   const off = [0,0,0,0];   // QuickShot speeds are limited by its own Speed setting, not by the follow 'max stick %'
@@ -1917,70 +1886,45 @@ async function qsTick(){
   if(!qs.on || qs.busy) return;
   qs.busy = true;
   try{
-    const now = Date.now(), dt = Math.min(0.3, Math.max(0.02, (now - qs.last) / 1000)); qs.last = now;
-    const d = lastD; fwTxTrk = d && d.trk ? d.trk : 0;
-    if(qs.phase === 'brake'){
-      qsSend([0,0,0,0]);
-      if(now - qs.tb > 700){ fwSend('00000000'); qsEnd(); }
+    const now = Date.now(); qs.last = now;
+    const d = lastD;
+    if(qs.phase === 'brake'){                       // tell the FC to stop, a few times
+      qsCmd(qsPacket(false));
+      if(now - qs.tb > 700) qsEnd();
       return;
     }
-    const bad = qsSafety(d);
-    if(bad){ qsAbort(bad); return; }
-    if(qs.phase === 'confirm'){
-      if(now - qs.t0 > 90000){ qsAbort('camera not confirmed'); return; }
-      if(now - qs.spoke > 8000){ qs.spoke = now; speak('Please rotate camera down', true); }
-      qsLabel(); return;
-    }
-    if(qs.phase === 'count'){
-      const el = (now - qs.t0) / 1000;
-      const n = Math.max(1, Math.ceil(3 - el));
+    if(!d){ qsAbort('link lost'); return; }
+    if(qs.phase === 'confirm' || qs.phase === 'count'){
+      const bad = qsSafety(d);
+      if(bad){ qsAbort(bad); return; }
+      if(qs.phase === 'confirm'){
+        if(now - qs.t0 > 90000){ qsAbort('camera not confirmed'); return; }
+        if(now - qs.spoke > 8000){ qs.spoke = now; speak('Please rotate camera down', true); }
+        qsLabel(); return;
+      }
+      const el = (now - qs.t0) / 1000, n = Math.max(1, Math.ceil(3 - el));
       if(qs.spoke !== n && el < 3){ qs.spoke = n; speak(['', 'One', 'Two', 'Three'][n], true); }
-      qsSend([0,0,0,0]);
       if(el >= 3){
-        if(fwTxTrk !== 2){ qsAbort('TX override not active (switch CH11 off, then on)'); return; }
-        const bad2 = qsValidate(qs.shot, qs.p, d);
+        const bad2 = qsValidate(qs.shot, qs.p, d) || qsFcCheck(qs.shot, qs.p, d);
         if(bad2){ qsAbort(bad2); return; }
-        qsInitRun(d); qs.phase = 'run';
+        qs.a0 = Number(d.alt) || 0; qs.est = qsEstimate(); qs.t1 = now; qs.tg = 0; qs.seenGuided = false; qs.phase = 'run';
       }
       qsLabel(); return;
     }
-    // ---- run ----
-    const P = qsEN(d), alt = Number(d.alt) || 0, h = Number(d.hdg) || 0, t = (now - qs.t1) / 1000;
-    const ref = qsRef(P, alt, dt, t);
-    if(ref.fail){ qsAbort(ref.fail); return; }
-    if(ref.done){ qsAbort('', true); return; }
-    qs.prog = ref.prog;
-    const e = [ref.p[0] - P[0], ref.p[1] - P[1]];
-    if(Math.hypot(e[0], e[1]) > 15){ qsAbort('path error too large'); return; }
-    const vmax = Math.max(0.5, Math.min(qs.p.v || fw.vm, fw.vm));
-    let vd = [ref.v[0] + 0.5*e[0], ref.v[1] + 0.5*e[1]];
-    const sm = Math.hypot(vd[0], vd[1]), lim = Math.max(1.3 * vmax, 1.5);
-    if(sm > lim){ vd[0] *= lim / sm; vd[1] *= lim / sm; }
-    const hr = h * Math.PI/180, vf = vd[0]*Math.sin(hr) + vd[1]*Math.cos(hr), vr = vd[0]*Math.cos(hr) - vd[1]*Math.sin(hr), sc = fw.ls / 100;
-    const f = [0,0,0,0];
-    f[1] = -fwClamp(vf / sc, 1);                 // ArduPilot: forward = PWM below 1500
-    f[0] = fwClamp(vr / sc, 1);
-    const ea = ref.alt - alt; f[2] = Math.abs(ea) < 0.3 ? 0 : fwClamp(0.6 * ea, 0.8);
-    // yaw: tracker keeps the target centred when locked, otherwise face the centre / hold start heading
-    let fy = null;
-    const noYaw = qs.shot === 'rocket' || qs.shot === 'dronie';
-    if(!noYaw && camActive() && camBase){
-      try{ const r = await fetch(camUrl('/status'), {cache:'no-store'}); camSt = await r.json(); }catch(e2){ camSt = null; }
-      const s = camSt;
-      if(s && s.track && s.track.state === 1 && s.frameAgeMs >= 0 && s.frameAgeMs < 600){
-        const ex = s.track.x + s.track.w/2 - 0.5; fy = fwClamp(fw.g * 1.2 * (Math.abs(ex) < 0.03 ? 0 : ex), 1);
-      }
-    }
-    if(fy === null){
-      const brg = ref.face ? Math.atan2(ref.face[0] - P[0], ref.face[1] - P[1]) * 180/Math.PI : qs.h0;
-      const er = qsWrap(brg - h); // planned turn rate first, plus a gentle correction (heading telemetry is delayed)
-      fy = fwClamp(qsYawFF(ref) + (Math.abs(er) < 4 ? 0 : er / 250), 0.2);
-    }
-    f[3] = fy;
-    // Centred sticks let Loiter hold them on the FC: ROCKET = throttle only, DRONIE = pitch + throttle.
-    if(qs.shot === 'rocket'){ f[0] = f[1] = f[3] = 0; }
-    if(qs.shot === 'dronie'){ f[0] = f[3] = 0; }
-    qsSend(f); qsLabel();
+    // ---- run: the FC flies, we keep the request alive and watch the mode ----
+    if(!(Number(d.ch && d.ch[10]) > 1500)){ qsAbort('CH11 switch is off'); return; }
+    if(!(Number(d.ch && d.ch[9]) > 1500)){ qsAbort('not armed'); return; }
+    qsCmd(qsPacket(true));
+    const fresh = d.link && !(Number(d.age) > 1000);
+    const guided = /GUID/i.test(String(d.mode || ''));
+    if(fresh && guided){ if(!qs.seenGuided){ qs.seenGuided = true; qs.tg = now; } }
+    if(qs.seenGuided){
+      const el = (now - qs.tg) / 1000;
+      qs.prog = Math.min(0.99, el / Math.max(1, qs.est + 2));
+      if(fresh && !guided){ const done = el >= 0.85 * qs.est; qsAbort('the drone left the shot', done); return; }
+      if(el > qs.est * 1.5 + 30){ qsAbort('time limit'); return; }
+    } else if(now - qs.t1 > 8000){ qsAbort('drone did not start'); return; }
+    qsLabel();
   } finally { qs.busy = false; }
 }
 
