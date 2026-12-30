@@ -224,6 +224,7 @@ nav{height:48px;background:linear-gradient(180deg,#0b192c,#060e1a);border-top:1p
 #o4Box .o4h{font-size:10.5px;color:#8aa8c8;margin-top:6px;line-height:1.45}
 #o4Box .o4r{display:flex;gap:6px;align-items:center}#o4Box .o4r input[type=range]{flex:1;min-width:0}#o4Box .o4r b{min-width:54px;text-align:right;color:#fff;font-size:12px}
 #vidSet[data-t=rec] #lblRot,#vidSet[data-t=rec] #selRot{display:none}
+#vidSet[data-t=cam] #lblRot,#vidSet[data-t=cam] #selRot{display:none}
 #vidSet .vb.wide{width:100%;margin-top:4px}
 #vidSet .two{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 #vidSet .chips{display:flex;gap:5px;flex-wrap:wrap}
@@ -621,8 +622,15 @@ input[type=checkbox]:disabled{opacity:.45;cursor:default}
           </div>
           <div data-vt="cam">
             <label>Camera address</label>
-            <input type="text" id="camAddr" placeholder="http://100.x.x.x:8080">
+            <input type="text" id="camAddr" placeholder="found automatically">
+            <div id="camFindSt" style="font-size:10.5px;color:#8aa8c8;margin-top:4px"></div>
             <div class="two"><button class="vb" onclick="camSaveAddr()">Connect</button><button class="vb" id="vbStream" onclick="toggleStream()">&#x25A0; STOP STREAM</button></div>
+            <label>Camera rotate</label>
+            <select id="selCamRot" onchange="camCfg('rot',this.value)"><option value="0">0&deg; (normal)</option><option value="90">90&deg; right</option><option value="180">180&deg;</option><option value="270">270&deg; left</option></select>
+            <label>Camera frame rate</label>
+            <select id="selCamFps" onchange="camCfg('fps',this.value)"><option value="5">5 fps</option><option value="10">10 fps</option><option value="15">15 fps</option><option value="24">24 fps</option><option value="30">30 fps</option></select>
+            <label>Photo quality</label>
+            <select id="selCamQ" onchange="camCfg('q',this.value)"><option value="100">Maximum (100)</option><option value="90">High (90)</option><option value="75">Medium (75)</option><option value="60">Low (60)</option></select>
             <label>Record quality</label>
             <select id="selRq" onchange="camCfg('rq',this.value)"><option value="0">4K</option><option value="1">1080p</option><option value="2">720p</option><option value="3">480p</option></select>
             <label>Stream quality</label>
@@ -1058,6 +1066,7 @@ async function sendBLE(cmd){
 let camFail = 0, vidRot = 0, streamOn = true, camBase = '', camSt = null, vFull = false, hudOn = true, camTimer = null, hudRaf = 0, camRetry = null, lastD = null;
 try{ vidRot = parseInt(localStorage.getItem('gcs_rot')||'0',10)||0; camBase = localStorage.getItem('gcs_cam') || ''; hudOn = localStorage.getItem('gcs_hud') !== '0'; }catch(e){}
 function camUrl(p){ return camBase.replace(/\/+$/,'') + p; }
+function viewRot(){ return (camBase && camBase !== 'http://127.0.0.1:8081') ? 0 : vidRot; }
 function setVFull(on){
   vFull = on;
   document.getElementById('mapPage').classList.toggle('vfull', on);
@@ -1114,6 +1123,7 @@ async function rtcStart(){
 }
 function camStartStream(){
   const img = document.getElementById('camImg'), v = document.getElementById('camVid');
+  applyVidRot();
   if(!streamOn){ img.removeAttribute('src'); rtcClose(); v.style.display = 'none'; camShowMsg('STREAM STOPPED'); return; }
   if(!camBase){ img.removeAttribute('src'); rtcClose(); v.style.display = 'none'; camShowMsg('SET CAMERA ADDRESS'); return; }
   camShowMsg('WAITING FOR VIDEO');
@@ -1439,6 +1449,7 @@ function camApplyStatus(){
   document.getElementById('vbZoom').textContent = Number(s.zoom).toFixed(1) + 'x';
   const f = (id,v)=>{ const e = document.getElementById(id); if(document.activeElement !== e) e.value = v; };
   f('selRq', s.rq); if(s.sq <= 3) f('selSq', s.sq);
+  if(s.rot !== undefined){ f('selCamRot', s.rot); f('selCamFps', s.fps); f('selCamQ', s.q); }
   document.getElementById('chkAuto').checked = !!s.auto;
   if(s.det){ const ck = document.getElementById('chkDet'); if(document.activeElement !== ck) ck.checked = !!s.det.on; f('selDr', s.det.rate); if(s.det.dm !== undefined) f('selDm', s.det.dm); }
   if(s.track && s.track.state !== undefined && s.det && s.det.tm !== undefined) f('selTm', s.det.tm);
@@ -1476,14 +1487,42 @@ async function camPoll(){
   if(!j){ const el = document.getElementById('vidStat'); el.textContent = 'Camera not reachable'; camFail++; if(camFail >= 3 && streamOn){ camShowMsg('RECONNECTING…'); if(camFail % 3 === 0){ camStopStream(); camStartStream(); camShowMsg('RECONNECTING…'); } } }
   else { if(camFail >= 3){ camFail = 0; camStopStream(); camStartStream(); } camFail = 0; }
 }
+// ---- find the drone phone on the Wi-Fi / hotspot by itself (native CamFind plugin, APK only)
+let camFinding = false;
+async function camAutoFind(){
+  if(!window.CamFind || camFinding) return;
+  const phone = camPhoneBase;
+  if(phone){   // still there? then there is nothing to search for
+    const ac = new AbortController(), to = setTimeout(()=>ac.abort(), 2500);
+    try{ const r = await fetch(phone.replace(/\/+$/,'') + '/status', {cache:'no-store', signal:ac.signal}); if(r.ok) return; }
+    catch(e){}
+    finally{ clearTimeout(to); }
+  }
+  camFinding = true;
+  const st = document.getElementById('camFindSt');
+  try{
+    if(st) st.textContent = 'Searching for the drone camera...';
+    const r = await CamFind.find(), url = r && r.url;
+    if(st) st.textContent = url ? 'Drone camera found: ' + url : 'Drone camera not found yet';
+    if(!url) return;
+    camPhoneBase = url; try{ localStorage.setItem('gcs_cam_phone', url); }catch(e){}
+    if(camBase !== N3_BASE){   // do not take the picture away from the N3 goggles
+      camBase = url; try{ localStorage.setItem('gcs_cam', url); }catch(e){}
+      document.getElementById('camAddr').value = url; camFail = 0; phoneAiOffFor = '';
+      if(camActive()){ camStopStream(); camStartStream(); }
+    }
+  }catch(e){}
+  finally{ camFinding = false; }
+}
+setTimeout(camAutoFind, 2000); setInterval(camAutoFind, 5000);
 function applyVidRot(){
-  const box = document.getElementById('vidBox');
-  const w = box.clientWidth, h = box.clientHeight, sw = (vidRot === 90 || vidRot === 270);
+  const box = document.getElementById('vidBox'), rot = viewRot();
+  const w = box.clientWidth, h = box.clientHeight, sw = (rot === 90 || rot === 270);
   for(const id of ['camImg','camVid']){
     const img = document.getElementById(id);
     img.style.position = 'absolute'; img.style.inset = 'auto'; img.style.left = '50%'; img.style.top = '50%';
     img.style.width = (sw ? h : w) + 'px'; img.style.height = (sw ? w : h) + 'px';
-    img.style.transform = 'translate(-50%,-50%) rotate(' + vidRot + 'deg)';
+    img.style.transform = 'translate(-50%,-50%) rotate(' + rot + 'deg)';
   }
 }
 function setVidRot(v){ vidRot = parseInt(v,10)||0; try{ localStorage.setItem('gcs_rot', String(vidRot)); }catch(e){} applyVidRot(); }
@@ -1993,9 +2032,9 @@ function trackBtn(){
 function clientToNorm(px, py){
   const box = document.getElementById('vidBox'), R = box.getBoundingClientRect();
   const [nw, nh] = vidNat();
-  const bw = box.clientWidth, bh = box.clientHeight, sw = (vidRot === 90 || vidRot === 270);
+  const bw = box.clientWidth, bh = box.clientHeight, sw = (viewRot() === 90 || viewRot() === 270);
   const Wi = sw ? bh : bw, Hi = sw ? bw : bh;
-  const dx = px - (R.left + R.width/2), dy = py - (R.top + R.height/2), th = vidRot * Math.PI / 180;
+  const dx = px - (R.left + R.width/2), dy = py - (R.top + R.height/2), th = viewRot() * Math.PI / 180;
   const lx = dx*Math.cos(th) + dy*Math.sin(th), ly = -dx*Math.sin(th) + dy*Math.cos(th);
   const s = Math.max(Wi/nw, Hi/nh);       // object-fit: cover (full-screen mode)
   return [Math.max(0, Math.min(1, lx/(nw*s) + 0.5)), Math.max(0, Math.min(1, ly/(nh*s) + 0.5))];
