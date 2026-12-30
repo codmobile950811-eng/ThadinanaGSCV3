@@ -42,6 +42,9 @@ const pkg = fs.readFileSync(ma,'utf8').match(/package\s+([\w.]+);/)[1];
 let plugin = fs.readFileSync(path.join(__dirname,'native','UsbSerialPlugin.java'),'utf8');
 plugin = plugin.replace(/^package\s+[\w.]+;/, `package ${pkg};`).replace('com.thadinana.gsc.USB_PERMISSION', pkg + '.USB_PERMISSION');
 fs.writeFileSync(path.join(path.dirname(ma), 'UsbSerialPlugin.java'), plugin);
+const finder = fs.readFileSync(path.join(__dirname,'native','CamFindPlugin.java'),'utf8')
+  .replace(/^package\s+[\w.]+;/, `package ${pkg};`);
+fs.writeFileSync(path.join(path.dirname(ma), 'CamFindPlugin.java'), finder);
 fs.writeFileSync(ma, `package ${pkg};
 
 import android.os.Bundle;
@@ -56,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(UsbSerialPlugin.class);
+        registerPlugin(CamFindPlugin.class);
         registerPlugin(local.djiunchained.voc.VocPlugin.class);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

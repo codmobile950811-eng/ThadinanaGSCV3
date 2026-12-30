@@ -7,6 +7,7 @@ import { TextToSpeech } from '@capacitor-community/text-to-speech';
 window.BleClient = BleClient;
 window.UsbSerial = registerPlugin('UsbSerial');
 window.Voc = registerPlugin('Voc');
+window.CamFind = registerPlugin('CamFind');
 
 // Android WebView has no speechSynthesis -> emulate the small part the dashboard uses.
 if (Capacitor.isNativePlatform() && !('speechSynthesis' in window)) {
