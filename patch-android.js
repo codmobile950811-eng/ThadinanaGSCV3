@@ -19,6 +19,11 @@ if (!m.includes('USB_ACCESSORY_ATTACHED'))
         </activity>`);
 if (!m.includes('android.hardware.usb.accessory'))
   m = m.replace('<application', '<uses-feature android:name="android.hardware.usb.accessory" android:required="false" />\n    <application');
+// phone location = GSC position for the QuickShots (a library may limit it to old Android, so remove that limit)
+if (!m.includes('xmlns:tools')) m = m.replace('<manifest', '<manifest xmlns:tools="http://schemas.android.com/tools"');
+for (const perm of ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'])
+  if (!m.includes('android.permission.' + perm))
+    m = m.replace('<application', `<uses-permission android:name="android.permission.${perm}" tools:remove="android:maxSdkVersion" />\n    <application`);
 fs.writeFileSync(mf, m);
 
 // ---- DJI N3 / VOC video classes (own package, copied unchanged) + accessory filter
