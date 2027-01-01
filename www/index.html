@@ -161,6 +161,10 @@ nav{height:48px;background:linear-gradient(180deg,#0b192c,#060e1a);border-top:1p
 #vidCtl > .vb.qsb{border-color:#59adff;color:#cfe3f7}
 #qsOv{position:absolute;right:92px;top:0;display:none;z-index:55;background:rgba(6,18,32,.94);border:1px solid #2c5887;border-radius:8px;padding:8px;font-size:12px;color:#cfe3f7;width:min(480px,calc(100vw - 110px));max-height:100%;overflow:auto}
 #mapPage.vfull #qsOv.open{display:block}
+#gimOv{position:absolute;right:92px;top:4px;display:none;z-index:55;background:rgba(6,18,32,.94);border:1px solid #2c5887;border-radius:8px;padding:8px;width:min(320px,calc(100vw - 110px));font-size:12px;color:#cfe3f7}
+#mapPage.vfull #gimOv.open{display:block}
+#gimOv .r{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}
+#gimR{width:100%;height:34px}
 #qsOv .ttl{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:#fff;margin-bottom:4px}
 #qsBody{display:flex;gap:10px;align-items:center}
 #qsStage{position:relative;--u:1.9px;width:190px;height:190px;flex:0 0 190px}
@@ -597,7 +601,14 @@ input[type=checkbox]:disabled{opacity:.45;cursor:default}
       <div id="vidStat">--</div>
       <div id="flyWarn"></div>
       <div id="qsOv"><div class="ttl"><span>QUICKSHOT</span><button class="vb" style="height:24px;min-width:28px;padding:0" onclick="qsClose()">&#x2715;</button></div><div id="qsBody"><div id="qsStage"></div><div id="qsForm"></div></div></div>
+      <div id="gimOv">
+        <div class="r" style="margin:0"><b style="color:#fff">GIMBAL <span id="gimV">0&deg;</span></b><button class="vb" style="height:24px;min-width:28px;padding:0" onclick="gimOpen()">&#x2715;</button></div>
+        <input type="range" id="gimR" min="-90" max="20" step="1" value="0" oninput="gimSet(this.value)" onchange="gimSet(this.value,true)">
+        <div class="r"><button class="vb" onclick="gimSet(-90,true)">DOWN -90&deg;</button><button class="vb" onclick="gimSet(0,true)">LEVEL 0&deg;</button></div>
+        <div id="gimMsg" style="min-height:1.2em;margin-top:4px;color:#ff8a80"></div>
+      </div>
       <div id="vidCtl">
+        <button class="vb" onclick="gimOpen()">&#x2195; GIMBAL</button>
         <button class="vb" id="vbRec" onclick="camRecToggle()">&#x25CF; REC</button>
         <button class="vb" onclick="camPhoto()">&#x1F4F7; PHOTO</button>
         <button class="vb fl" id="vbFlash" onclick="camFlashToggle()">&#x26A1; FLASH</button>
@@ -1707,9 +1718,9 @@ async function fwTick(){
 const QS_SHOTS = {
   dronie:   {n:'DRONIE',    d:'Back & up', f:[['H','Height','m',15,1,100],['D','Distance','m',25,3,150],['v','Speed','m/s',3,0.5,10]]},
   rocket:   {n:'ROCKET',    d:'Straight up',    f:[['H','Height','m',30,1,100],['vz','Climb','m/s',1.5,0.3,4]]},
-  circle:   {n:'CIRCLE',    d:'Round target',     f:[['Hs','Height','m',15,1,100],['R','Radius','m',20,5,150],['v','Speed','m/s',3,0.5,10],['laps','Laps','',1,0.25,10]], dir:1},
-  helix:    {n:'HELIX',     d:'Spiral up',  f:[['H0','Start H','m',10,1,100],['H1','End H','m',40,1,100],['R0','Start R','m',15,5,150],['R1','End R','m',30,5,150],['v','Speed','m/s',3,0.5,10],['laps','Laps','',2,0.25,10]], dir:1},
-  boomerang:{n:'BOOMERANG', s:'BOOMER', d:'Oval path',     f:[['H','Height','m',15,2,80],['L','Reach','m',40,10,200],['v','Speed','m/s',4,0.5,10]], dir:1}
+  circle:   {n:'CIRCLE',    d:'Round the GSC',     f:[['Hs','Height','m',15,3,100],['R','Radius','m',20,5,150],['v','Speed','m/s',3,0.5,10],['laps','Laps','',1,0.25,10]], dir:1},
+  helix:    {n:'HELIX',     d:'Spiral round GSC',  f:[['H0','Start H','m',10,3,100],['H1','End H','m',40,3,100],['R0','Start R','m',15,5,150],['R1','End R','m',30,5,150],['v','Speed','m/s',3,0.5,10],['laps','Laps','',2,0.25,10]], dir:1},
+  boomerang:{n:'BOOMERANG', s:'BOOMER', d:'Oval round GSC',     f:[['H','Height','m',15,2,80],['R','Near R','m',10,5,95],['L','Far R','m',25,5,150],['v','Speed','m/s',4,0.5,10]], dir:1}
 };
 const QS_IC = {
 dronie:`<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="39" r="3.2" fill="currentColor" stroke="none"/><path d="M14 35 L28 22" stroke-dasharray="1 5"/><g transform="translate(34 15) scale(.9)"><rect x="-4" y="-4" width="8" height="8" rx="1.5"/><circle cx="-8" cy="-8" r="3.2"/><circle cx="8" cy="-8" r="3.2"/><circle cx="-8" cy="8" r="3.2"/><circle cx="8" cy="8" r="3.2"/></g></g>`,
@@ -1728,6 +1739,70 @@ function qsGet(sh){
   const o = {cw:1}; QS_SHOTS[sh].f.forEach(f=>{ o[f[0]] = f[3]; });
   return Object.assign(o, qsP[sh] || {});
 }
+// ---- GSC (this phone's) position: the centre of circle / helix / boomerang ----
+const QS_GSC_SHOTS = {circle:1, helix:1, boomerang:1};
+const QS_SHOT_MIN_ALT = 3, QS_GSC_ACC = 6;      // m
+let gscFixes = [], gscWatch = null, gscErr = '';
+function gscStart(){
+  if(gscWatch !== null) return;
+  if(!navigator.geolocation){ gscErr = 'no location service'; return; }
+  gscWatch = navigator.geolocation.watchPosition(
+    p => { gscErr = ''; gscFixes.push({lat:p.coords.latitude, lon:p.coords.longitude, acc:p.coords.accuracy, t:Date.now()}); gscFixes = gscFixes.slice(-10); },
+    e => { gscErr = e.code === 1 ? 'location permission denied' : 'phone GPS not available'; if(e.code === 1){ navigator.geolocation.clearWatch(gscWatch); gscWatch = null; } },
+    {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+}
+function gscPos(){                                // average of the good fixes of the last 5 s
+  const a = gscFixes.filter(f => Date.now() - f.t < 5000 && f.acc <= QS_GSC_ACC);
+  if(!a.length) return null;
+  let w = 0, lat = 0, lon = 0;
+  a.forEach(f => { const k = 1 / Math.max(1, f.acc * f.acc); w += k; lat += f.lat * k; lon += f.lon * k; });
+  return {lat:lat / w, lon:lon / w};
+}
+function gscOffset(d){                            // metres from the drone to the GSC
+  const g = gscPos(); if(!g || !d) return null;
+  const n = (g.lat - Number(d.lat)) * 111320, e = (g.lon - Number(d.lon)) * 111320 * Math.cos(g.lat * Math.PI / 180);
+  return {n:n, e:e, m:Math.hypot(n, e)};
+}
+const qsOval = p => { const a = (p.R + p.L) / 2; return {a:a, b:Math.max(a / 2, Math.sqrt(a * p.R))}; };
+const qsOvalLen = o => Math.PI * (3 * (o.a + o.b) - Math.sqrt((3 * o.a + o.b) * (o.a + 3 * o.b)));
+function qsSpeed(k, p){                           // same speed limits as the script
+  let v = Math.max(0.3, Math.min(p.v || QS_MAXV, QS_MAXV));
+  if(k === 'circle') v = Math.min(v, Math.sqrt(2 * p.R));
+  if(k === 'helix') v = Math.min(v, Math.sqrt(2 * Math.min(p.R0, p.R1)));
+  if(k === 'boomerang'){ const o = qsOval(p); v = Math.min(v, Math.sqrt(2 * o.b * o.b / o.a)); }
+  return v;
+}
+// ---- gimbal pitch slider: the TX sends it to the FC on CH7 ----
+let gimDeg = 0, gimTouch = 0, gimLast = 0, gimTimers = [];
+function gimSend(){
+  gimLast = Date.now();
+  const hex = (gimDeg + 90).toString(16).padStart(2, '0').toUpperCase();
+  if(currentMode === 'wifi'){
+    const ip = document.getElementById('espIp').value.trim() || '192.168.4.1';
+    try{ fetch('http://'+ip+'/gim?k='+hex, {cache:'no-store'}).catch(()=>{}); }catch(e){}
+  } else if(currentMode === 'usb') sendSerial('G:'+hex);
+  else if(currentMode === 'ble') sendBLE('G:'+hex);
+}
+function gimShow(){
+  document.getElementById('gimR').value = gimDeg;
+  document.getElementById('gimV').innerHTML = gimDeg + '&deg;' + (qs.on ? ' (AUTO)' : '');
+}
+function gimSet(v, last){
+  if(qs.on) return;
+  gimDeg = Math.max(-90, Math.min(20, Math.round(Number(v) || 0))); gimTouch = Date.now(); gimShow();
+  if(last || Date.now() - gimLast > 100) gimSend();
+  gimTimers.forEach(clearTimeout); gimTimers = [setTimeout(gimSend, 200), setTimeout(gimSend, 600)];   // in case one was lost
+}
+function gimSync(){                               // show what the TX really sends
+  const d = lastD, ov = document.getElementById('gimOv'); if(!ov || !ov.classList.contains('open')) return;
+  const ok = d && Number(d.qs) >= 3;
+  document.getElementById('gimMsg').textContent = !d ? 'not connected' : ok ? '' : 'TX firmware is old (no gimbal control)';
+  document.getElementById('gimR').disabled = qs.on || !ok;
+  if(ok && !qs.on && Date.now() - gimTouch > 2000 && d.ch) gimDeg = Math.round((Number(d.ch[6]) - 1000) * 0.11 - 90);
+  gimShow();
+}
+function gimOpen(){ document.getElementById('gimOv').classList.toggle('open'); qsClose(); gimSync(); }
+setInterval(gimSync, 300);
 function qsLayout(){ return;
   const ov = document.getElementById('qsOv'), st = document.getElementById('qsStage'); if(!ov || !st) return;
   const s = Math.min(ov.clientWidth, ov.clientHeight) - 12;
@@ -1750,11 +1825,13 @@ function qsBuild(){
 function qsOpen(){
   if(qs.on) return;
   document.getElementById('followSet').classList.remove('open'); document.getElementById('vidSet').classList.remove('open');
+  document.getElementById('gimOv').classList.remove('open');
   qsBuild(); document.getElementById('qsOv').classList.add('open'); qsLayout(); qsSelect(qs.sel || '');
 }
 function qsClose(){ document.getElementById('qsOv').classList.remove('open'); }
 function qsSelect(k){
   qs.sel = k;
+  if(QS_GSC_SHOTS[k]) gscStart();
   QS_ORDER.forEach((s,i)=>{ const e = document.getElementById('qn_'+s); if(e) e.classList.toggle('on', s === k); });
   const wd = document.getElementById('qsWedge');
   if(wd){
@@ -1801,13 +1878,14 @@ function qsSafety(d){
 }
 function qsValidate(k, p, d){
   const a0 = Number(d.alt) || 0;
-  if(a0 < QS_MIN_ALT) return 'Altitude too low (min ' + QS_MIN_ALT + ' m)';
+  if(a0 < QS_SHOT_MIN_ALT) return 'Altitude too low (min ' + QS_SHOT_MIN_ALT + ' m)';
   let hi = a0, lo = a0;
   if(k === 'dronie' || k === 'rocket' || k === 'boomerang'){ hi = a0 + p.H; }
   else if(k === 'circle'){ hi = lo = p.Hs; }
   else if(k === 'helix'){ hi = Math.max(p.H0, p.H1); lo = Math.min(p.H0, p.H1); }
   if(hi > QS_MAX_ALT) return 'Too high (max ' + QS_MAX_ALT + ' m)';
-  if(lo < QS_MIN_ALT) return 'Too low (min ' + QS_MIN_ALT + ' m)';
+  if(lo < QS_SHOT_MIN_ALT) return 'Too low (min ' + QS_SHOT_MIN_ALT + ' m)';
+  if(k === 'boomerang' && p.L < p.R) return 'Far R must not be smaller than Near R';
   return '';
 }
 function qsStart(){
@@ -1815,7 +1893,7 @@ function qsStart(){
   const k = qs.sel, p = qsReadForm(k), d = lastD;
   let bad = qsSafety(d); if(!bad) bad = qsValidate(k, p, d); if(!bad) bad = qsFcCheck(k, p, d);
   if(bad){ qsMsg(bad, false); speak('Quick shot not possible. ' + bad, true); return; }
-  qs = {on:true, phase: k === 'rocket' ? 'confirm' : 'count', shot:k, sel:k, p:p, t0:Date.now(), last:Date.now(), busy:false, prog:0, sub:'', spoke:0, dir:p.cw ? -1 : 1};
+  qs = {on:true, phase: (k === 'rocket' && Number(d.qs) < 3) ? 'confirm' : 'count', shot:k, sel:k, p:p, t0:Date.now(), last:Date.now(), busy:false, prog:0, sub:'', spoke:0, dir:p.cw ? -1 : 1};
   qsFilt = [0,0,0,0]; qsPrev = [0,0,0,0];
   qsClose();
   document.getElementById('qsStop').classList.add('on'); document.getElementById('qsTime').classList.add('on'); document.getElementById('qsDist').classList.add('on');
@@ -1824,25 +1902,34 @@ function qsStart(){
   qsLabel();
 }
 // ================= QuickShot is flown by quickshot.lua on the FC; the app only sends the request =================
-const QS_CODE = {dronie:1, rocket:2, circle:3, helix:4, boomerang:5};
+const QS_CODE = {dronie:1, rocket:2, circle:6, helix:7, boomerang:8};
 const QS_MAXV = 8, QS_MAXVZ = 2;           // same limits as the script
 function qsFcCheck(k, p, d){
   if(Number(d.qs) !== 1) return 'TX firmware is old (no QuickShot support)';
   const thr = Number(d.ch && d.ch[2]) || 0;
   if(thr < 1400 || thr > 1600) return 'centre the throttle stick';
   const a0 = Number(d.alt) || 0;
-  if(a0 < 2 || ((k === 'circle') && p.Hs < 2) || (k === 'helix' && Math.min(p.H0, p.H1) < 2)) return 'height must be 2 m or more';
+  if(a0 < QS_SHOT_MIN_ALT) return 'height must be 3 m or more';
+  if(QS_GSC_SHOTS[k]){
+    if(Number(d.qs) < 2) return 'TX firmware is old (no GSC centred shots)';
+    gscStart();
+    const o = gscOffset(d);
+    if(!o) return gscErr || 'waiting for an accurate phone GPS fix';
+    if(o.m < 2) return 'drone is too close to GSC';
+    if(o.m > 95) return 'drone is more than 95 m from GSC';
+  }
   return '';
 }
 function qsHex(n){ return Math.max(0, Math.min(200, Math.round(n || 0))).toString(16).padStart(2, '0').toUpperCase(); }
 function qsPacket(run){
   const k = qs.shot, p = qs.p;
-  const R = {dronie:p.D, rocket:0, circle:p.R, helix:p.R0, boomerang:p.L}[k];
-  const R2 = k === 'helix' ? p.R1 : 0;
+  const R = {dronie:p.D, rocket:0, circle:p.R, helix:p.R0, boomerang:p.R}[k];
+  const R2 = k === 'helix' ? p.R1 : k === 'boomerang' ? p.L : 0;
+  const g = qs.gsc || {n:0, e:0};
   const H = k === 'circle' ? p.Hs : k === 'helix' ? p.H0 : p.H;
   const H2 = k === 'helix' ? p.H1 : 0;
   const v = k === 'rocket' ? p.vz : p.v;
-  return (run ? QS_CODE[k] : 0) + [R, R2, H, H2, v * 10, (p.laps || 0) * 4, p.cw ? 1 : 0].map(qsHex).join('');
+  return (run ? QS_CODE[k] : 0) + [R, R2, H, H2, v * 10, (p.laps || 0) * 4, p.cw ? 1 : 0, g.n + 100, g.e + 100].map(qsHex).join('');
 }
 function qsCmd(hex){
   if(currentMode === 'wifi'){
@@ -1855,13 +1942,19 @@ function qsEstimate(){                      // seconds the shot should take
   const p = qs.p, k = qs.shot, v = Math.max(0.3, Math.min(p.v || QS_MAXV, QS_MAXV));
   if(k === 'rocket') return p.H / Math.max(0.3, Math.min(p.vz, QS_MAXVZ));
   if(k === 'dronie') return Math.max(Math.hypot(p.D, p.H) / v, p.H / QS_MAXVZ);
-  if(k === 'boomerang'){ const a = p.L / 2, b = a / 2; return Math.PI * (3*(a+b) - Math.sqrt((3*a+b)*(a+3*b))) / v; }
+  if(QS_GSC_SHOTS[k]){                          // climb + move in / out + the path itself
+    const o = qs.gsc, R0 = k === 'helix' ? p.R0 : p.R, H0 = k === 'circle' ? p.Hs : p.H0;
+    let t = o ? Math.abs(o.m - R0) / Math.min(v, 3) + 2 : 0;
+    if(k !== 'boomerang') t += Math.abs(H0 - (qs.a0 || 0)) / 1.5;
+    const len = k === 'boomerang' ? qsOvalLen(qsOval(p)) : Math.PI * (R0 + (k === 'helix' ? p.R1 : R0)) * p.laps;
+    return t + len / qsSpeed(k, p) + qsSpeed(k, p);
+  }
   const R = k === 'circle' ? p.R : (p.R0 + p.R1) / 2, H0 = k === 'circle' ? p.Hs : p.H0;
   return 2 * Math.PI * R * p.laps / v + Math.abs(H0 - (qs.a0 || 0)) / 1.5;
 }
 // ---- time and distance still to fly (shown on both sides of the STOP button) ----
 function qsRemain(){
-  const p = qs.p, sh = qs.shot, s = Math.min(1, Math.max(0, qs.prog || 0)), vmax = Math.max(0.5, Math.min(p.v || QS_MAXV, QS_MAXV));
+  const p = qs.p, sh = qs.shot, s = Math.min(1, Math.max(0, qs.prog || 0)), vmax = Math.max(0.5, qsSpeed(sh, p));
   let m = 0, t = 0;
   if(sh === 'dronie'){ m = Math.hypot(p.D, p.H) * (1 - s); t = Math.max(p.D / vmax, p.H / 1.5, 1) * (1 - s); }
   else if(sh === 'rocket'){ m = p.H * (1 - s); t = m / Math.max(0.3, Math.min(p.vz, QS_MAXVZ)); }
@@ -1872,7 +1965,8 @@ function qsRemain(){
     let sum = f(s) + f(1);
     for(let i = 1; i < n; i++) sum += f(s + i * h) * (i % 2 ? 4 : 2);
     m = sum * h / 3; t = m / vmax;
-  } else if(sh === 'boomerang'){ const a = p.L / 2, b = a / 2; m = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))) * (1 - s); t = m / vmax; }
+  } else if(sh === 'boomerang'){ m = qsOvalLen(qsOval(p)) * (1 - s); t = m / vmax; }
+  if(QS_GSC_SHOTS[sh] && s === 0 && qs.gsc){ const x = Math.abs(qs.gsc.m - (sh === 'helix' ? p.R0 : p.R)); m += x; t += x / Math.min(vmax, 3); }
   if((sh === 'circle' || sh === 'helix') && qs.sub !== 'orbit' && s === 0){
     const H0 = sh === 'circle' ? p.Hs : p.H0, a = Number(lastD && lastD.alt) || 0, dv = Math.abs(H0 - a);
     if(dv > 0.8){ m += dv; t += dv / 1.5; }
@@ -1946,6 +2040,7 @@ async function qsTick(){
       if(el >= 3){
         const bad2 = qsValidate(qs.shot, qs.p, d) || qsFcCheck(qs.shot, qs.p, d);
         if(bad2){ qsAbort(bad2); return; }
+        qs.gsc = QS_GSC_SHOTS[qs.shot] ? gscOffset(d) : null;     // fixed for the whole shot
         qs.a0 = Number(d.alt) || 0; qs.est = qsEstimate(); qs.t1 = now; qs.tg = 0; qs.seenGuided = false; qs.phase = 'run';
       }
       qsLabel(); return;
