@@ -161,10 +161,10 @@ nav{height:48px;background:linear-gradient(180deg,#0b192c,#060e1a);border-top:1p
 #vidCtl > .vb.qsb{border-color:#59adff;color:#cfe3f7}
 #qsOv{position:absolute;right:92px;top:0;display:none;z-index:55;background:rgba(6,18,32,.94);border:1px solid #2c5887;border-radius:8px;padding:8px;font-size:12px;color:#cfe3f7;width:min(480px,calc(100vw - 110px));max-height:100%;overflow:auto}
 #mapPage.vfull #qsOv.open{display:block}
-#gimOv{position:absolute;right:92px;top:4px;display:none;z-index:55;background:rgba(6,18,32,.94);border:1px solid #2c5887;border-radius:8px;padding:8px;width:min(320px,calc(100vw - 110px));font-size:12px;color:#cfe3f7}
-#mapPage.vfull #gimOv.open{display:block}
-#gimOv .r{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px}
-#gimR{width:100%;height:34px}
+#gimDial{position:absolute;right:88px;bottom:4px;width:clamp(150px,19vw,240px);display:none;z-index:35;pointer-events:none;touch-action:none;user-select:none}
+#gimDial svg{display:block;width:100%;height:auto;overflow:visible}
+#mapPage.vfull #gimDial{display:block}
+#gimDial.off{opacity:.55}
 #qsOv .ttl{display:flex;justify-content:space-between;align-items:center;font-weight:800;color:#fff;margin-bottom:4px}
 #qsBody{display:flex;gap:10px;align-items:center}
 #qsStage{position:relative;--u:1.9px;width:190px;height:190px;flex:0 0 190px}
@@ -601,14 +601,25 @@ input[type=checkbox]:disabled{opacity:.45;cursor:default}
       <div id="vidStat">--</div>
       <div id="flyWarn"></div>
       <div id="qsOv"><div class="ttl"><span>QUICKSHOT</span><button class="vb" style="height:24px;min-width:28px;padding:0" onclick="qsClose()">&#x2715;</button></div><div id="qsBody"><div id="qsStage"></div><div id="qsForm"></div></div></div>
-      <div id="gimOv">
-        <div class="r" style="margin:0"><b style="color:#fff">GIMBAL <span id="gimV">0&deg;</span></b><button class="vb" style="height:24px;min-width:28px;padding:0" onclick="gimOpen()">&#x2715;</button></div>
-        <input type="range" id="gimR" min="-90" max="20" step="1" value="0" oninput="gimSet(this.value)" onchange="gimSet(this.value,true)">
-        <div class="r"><button class="vb" onclick="gimSet(-90,true)">DOWN -90&deg;</button><button class="vb" onclick="gimSet(0,true)">LEVEL 0&deg;</button></div>
-        <div id="gimMsg" style="min-height:1.2em;margin-top:4px;color:#ff8a80"></div>
+      <div id="gimDial">
+        <svg viewBox="30 70 710 360">
+          <defs><linearGradient id="gimG" x1="134" y1="0" x2="600" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0a84ff"/><stop offset="1" stop-color="#0ad2ff"/></linearGradient></defs>
+          <path d="M134.0 398.0A247 247 0 0 1 628.0 398.0" fill="none" stroke="#8a93a3" stroke-opacity=".6" stroke-width="20" stroke-linecap="round"/>
+          <path id="gimFill" d="" fill="none" stroke="url(#gimG)" stroke-width="20" stroke-linecap="round" style="filter:drop-shadow(0 0 9px #0a9cff)"/>
+          <g fill="none" stroke-linecap="round"><path d="M155.0 398.0L185.0 398.0" stroke="#5c7290" stroke-width="5"/><path d="M157.0 368.1L174.8 370.5" stroke="#5c7290" stroke-width="3"/><path d="M162.9 338.7L180.3 343.4" stroke="#5c7290" stroke-width="3"/><path d="M172.7 310.3L189.3 317.3" stroke="#5c7290" stroke-width="3"/><path d="M186.2 283.5L201.7 292.6" stroke="#5c7290" stroke-width="3"/><path d="M203.0 258.7L217.2 269.8" stroke="#5c7290" stroke-width="3"/><path d="M223.1 236.3L244.0 257.8" stroke="#5c7290" stroke-width="5"/><path d="M245.9 216.9L256.6 231.3" stroke="#5c7290" stroke-width="3"/><path d="M271.0 200.5L279.8 216.3" stroke="#5c7290" stroke-width="3"/><path d="M298.2 187.7L304.8 204.5" stroke="#5c7290" stroke-width="3"/><path d="M326.8 178.6L331.1 196.1" stroke="#5c7290" stroke-width="3"/><path d="M356.3 173.4L358.3 191.2" stroke="#5c7290" stroke-width="3"/><path d="M386.3 172.1L385.6 202.1" stroke="#4da8ff" stroke-width="5"/><path d="M416.1 174.7L413.3 192.5" stroke="#5c7290" stroke-width="3"/><path d="M445.4 181.4L440.3 198.6" stroke="#5c7290" stroke-width="3"/><path d="M473.5 191.8L466.2 208.2" stroke="#5c7290" stroke-width="3"/><path d="M500.0 205.9L490.5 221.2" stroke="#5c7290" stroke-width="3"/><path d="M524.4 223.3L513.0 237.2" stroke="#5c7290" stroke-width="3"/><path d="M546.3 243.9L524.3 264.3" stroke="#5c7290" stroke-width="5"/><path d="M572.1 277.4L556.9 287.0" stroke="#5c7290" stroke-width="3"/><path d="M591.3 315.2L574.5 321.8" stroke="#5c7290" stroke-width="3"/><path d="M603.0 355.8L585.3 359.2" stroke="#5c7290" stroke-width="3"/><path d="M607.0 398.0L589.0 398.0" stroke="#5c7290" stroke-width="3"/>
+            <path d="M203.0 398.0A178 178 0 0 1 559.0 398.0" stroke="#3a5070" stroke-width="3"/>
+            <path d="M386.4 242.1A156 156 0 0 1 496.9 293.6" stroke="#3a5070" stroke-width="4"/></g>
+          <g fill="#b7c6da" font-size="36" text-anchor="middle" style="paint-order:stroke" stroke="rgba(0,0,0,.7)" stroke-width="5"><text x="80" y="410">-90&#176;</text><text x="158" y="198">-60&#176;</text><text x="381" y="115">-30&#176;</text><text x="606" y="198">0&#176;</text><text x="688" y="410">+20&#176;</text></g>
+          <path id="gimHit" d="M134.0 398.0A247 247 0 0 1 628.0 398.0" fill="none" stroke="transparent" stroke-width="110" style="pointer-events:stroke;cursor:pointer"/>
+          <circle id="gimKnob" r="30" fill="#0b1a2c" stroke="#0ad2ff" stroke-width="9" style="pointer-events:none;filter:drop-shadow(0 0 12px #0ad2ff)"/>
+          <circle id="gimDot" r="14" fill="#0ad2ff" style="pointer-events:none"/>
+          <g id="gimNum" style="pointer-events:all;cursor:pointer" onclick="gimSet(0,true)"><rect x="301" y="262" width="160" height="80" fill="transparent"/>
+            <text id="gimV" x="381" y="325" fill="#5db4ff" font-size="62" font-weight="900" text-anchor="middle" stroke="rgba(0,0,0,.7)" stroke-width="6" style="paint-order:stroke">0&#176;</text></g>
+          <g fill="none" stroke="#8fa6c4" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M341 397L372 367L385 376V398L376 410Z M385 381L397 374V396L385 390"/><path d="M412 358Q428 388 412 420M402 365L412 357L417 369M417 408L413 421L401 416"/></g>
+          <text id="gimMsg" x="381" y="428" fill="#ff8a80" font-size="26" font-weight="800" text-anchor="middle"></text>
+        </svg>
       </div>
       <div id="vidCtl">
-        <button class="vb" onclick="gimOpen()">&#x2195; GIMBAL</button>
         <button class="vb" id="vbRec" onclick="camRecToggle()">&#x25CF; REC</button>
         <button class="vb" onclick="camPhoto()">&#x1F4F7; PHOTO</button>
         <button class="vb fl" id="vbFlash" onclick="camFlashToggle()">&#x26A1; FLASH</button>
@@ -1741,7 +1752,8 @@ function qsGet(sh){
 }
 // ---- GSC (this phone's) position: the centre of circle / helix / boomerang ----
 const QS_GSC_SHOTS = {circle:1, helix:1, boomerang:1};
-const QS_SHOT_MIN_ALT = 3, QS_GSC_ACC = 6;      // m
+const QS_GSC_ACC = 6;                           // m
+function qsMinAlt(k){ return k === 'rocket' ? -50 : k === 'dronie' ? 2 : 3; }   // same as the script
 let gscFixes = [], gscWatch = null, gscErr = '';
 function gscStart(){
   if(gscWatch !== null) return;
@@ -1783,9 +1795,14 @@ function gimSend(){
   } else if(currentMode === 'usb') sendSerial('G:'+hex);
   else if(currentMode === 'ble') sendBLE('G:'+hex);
 }
+function gimAng(d){ return d <= 0 ? 180 - (d + 90) * 137 / 90 : 43 - d * 43 / 20; }   // dial angle, as drawn
+function gimPt(a){ const r = a * Math.PI / 180; return [381 + 247 * Math.cos(r), 398 - 247 * Math.sin(r)]; }
 function gimShow(){
-  document.getElementById('gimR').value = gimDeg;
-  document.getElementById('gimV').innerHTML = gimDeg + '&deg;' + (qs.on ? ' (AUTO)' : '');
+  const p = gimPt(gimAng(gimDeg));
+  for(const id of ['gimKnob','gimDot']){ const c = document.getElementById(id); c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); }
+  document.getElementById('gimFill').setAttribute('d', 'M134 398A247 247 0 0 1 ' + p[0] + ' ' + p[1]);
+  document.getElementById('gimV').textContent = qs.on ? 'AUTO' : gimDeg + '\u00B0';
+  document.getElementById('gimDial').classList.toggle('off', !!qs.on);
 }
 function gimSet(v, last){
   if(qs.on) return;
@@ -1794,14 +1811,27 @@ function gimSet(v, last){
   gimTimers.forEach(clearTimeout); gimTimers = [setTimeout(gimSend, 200), setTimeout(gimSend, 600)];   // in case one was lost
 }
 function gimSync(){                               // show what the TX really sends
-  const d = lastD, ov = document.getElementById('gimOv'); if(!ov || !ov.classList.contains('open')) return;
-  const ok = d && Number(d.qs) >= 3;
-  document.getElementById('gimMsg').textContent = !d ? 'not connected' : ok ? '' : 'TX firmware is old (no gimbal control)';
-  document.getElementById('gimR').disabled = qs.on || !ok;
-  if(ok && !qs.on && Date.now() - gimTouch > 2000 && d.ch) gimDeg = Math.round((Number(d.ch[6]) - 1000) * 0.11 - 90);
+  const d = lastD, ok = d && Number(d.qs) >= 3;
+  document.getElementById('gimMsg').textContent = !d ? '' : ok ? '' : 'TX firmware is old';
+  if(ok && !qs.on && Date.now() - gimTouch > 2000 && d.ch) gimDeg = Math.max(-90, Math.min(20, Math.round((Number(d.ch[6]) - 1000) * 0.11 - 90)));
   gimShow();
 }
-function gimOpen(){ document.getElementById('gimOv').classList.toggle('open'); qsClose(); gimSync(); }
+(function(){   // drag / tap on the arc
+  const dial = document.getElementById('gimDial'), hit = document.getElementById('gimHit'), svg = dial.querySelector('svg');
+  let id = null;
+  const deg = e => {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const a = q.y > 398 ? (q.x < 381 ? 180 : 0) : Math.atan2(398 - q.y, q.x - 381) * 180 / Math.PI;
+    return a >= 43 ? (180 - a) * 90 / 137 - 90 : (43 - a) * 20 / 43;
+  };
+  hit.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; hit.setPointerCapture(id); gimSet(deg(e)); });
+  hit.addEventListener('pointermove', e => { if(e.pointerId === id) gimSet(deg(e)); });
+  const up = e => { if(e.pointerId === id){ id = null; gimSet(gimDeg, true); } };
+  hit.addEventListener('pointerup', up); hit.addEventListener('pointercancel', up);
+  dial.addEventListener('click', e => e.stopPropagation());
+  setTimeout(gimShow, 0);
+})();
 setInterval(gimSync, 300);
 function qsLayout(){ return;
   const ov = document.getElementById('qsOv'), st = document.getElementById('qsStage'); if(!ov || !st) return;
@@ -1825,7 +1855,6 @@ function qsBuild(){
 function qsOpen(){
   if(qs.on) return;
   document.getElementById('followSet').classList.remove('open'); document.getElementById('vidSet').classList.remove('open');
-  document.getElementById('gimOv').classList.remove('open');
   qsBuild(); document.getElementById('qsOv').classList.add('open'); qsLayout(); qsSelect(qs.sel || '');
 }
 function qsClose(){ document.getElementById('qsOv').classList.remove('open'); }
@@ -1878,13 +1907,13 @@ function qsSafety(d){
 }
 function qsValidate(k, p, d){
   const a0 = Number(d.alt) || 0;
-  if(a0 < QS_SHOT_MIN_ALT) return 'Altitude too low (min ' + QS_SHOT_MIN_ALT + ' m)';
+  if(a0 < qsMinAlt(k)) return 'Altitude too low (min ' + qsMinAlt(k) + ' m)';
   let hi = a0, lo = a0;
   if(k === 'dronie' || k === 'rocket' || k === 'boomerang'){ hi = a0 + p.H; }
   else if(k === 'circle'){ hi = lo = p.Hs; }
   else if(k === 'helix'){ hi = Math.max(p.H0, p.H1); lo = Math.min(p.H0, p.H1); }
   if(hi > QS_MAX_ALT) return 'Too high (max ' + QS_MAX_ALT + ' m)';
-  if(lo < QS_SHOT_MIN_ALT) return 'Too low (min ' + QS_SHOT_MIN_ALT + ' m)';
+  if(lo < qsMinAlt(k)) return 'Too low (min ' + qsMinAlt(k) + ' m)';
   if(k === 'boomerang' && p.L < p.R) return 'Far R must not be smaller than Near R';
   return '';
 }
@@ -1905,11 +1934,11 @@ function qsStart(){
 const QS_CODE = {dronie:1, rocket:2, circle:6, helix:7, boomerang:8};
 const QS_MAXV = 8, QS_MAXVZ = 2;           // same limits as the script
 function qsFcCheck(k, p, d){
-  if(Number(d.qs) !== 1) return 'TX firmware is old (no QuickShot support)';
+  if(Number(d.qs) < 1) return 'TX firmware is old (no QuickShot support)';
   const thr = Number(d.ch && d.ch[2]) || 0;
   if(thr < 1400 || thr > 1600) return 'centre the throttle stick';
   const a0 = Number(d.alt) || 0;
-  if(a0 < QS_SHOT_MIN_ALT) return 'height must be 3 m or more';
+  if(a0 < qsMinAlt(k)) return 'height must be ' + qsMinAlt(k) + ' m or more';
   if(QS_GSC_SHOTS[k]){
     if(Number(d.qs) < 2) return 'TX firmware is old (no GSC centred shots)';
     gscStart();
@@ -1940,7 +1969,7 @@ function qsCmd(hex){
 }
 function qsEstimate(){                      // seconds the shot should take
   const p = qs.p, k = qs.shot, v = Math.max(0.3, Math.min(p.v || QS_MAXV, QS_MAXV));
-  if(k === 'rocket') return p.H / Math.max(0.3, Math.min(p.vz, QS_MAXVZ));
+  if(k === 'rocket') return p.H / Math.max(0.3, Math.min(p.vz, QS_MAXVZ)) + ((qs.a0 || 0) < 1 ? 4 : 0);   // + take-off
   if(k === 'dronie') return Math.max(Math.hypot(p.D, p.H) / v, p.H / QS_MAXVZ);
   if(QS_GSC_SHOTS[k]){                          // climb + move in / out + the path itself
     const o = qs.gsc, R0 = k === 'helix' ? p.R0 : p.R, H0 = k === 'circle' ? p.Hs : p.H0;
